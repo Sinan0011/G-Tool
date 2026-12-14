@@ -1480,5 +1480,8 @@
   "Not now": "Şimdi değil",
   "G-Tool will start when you sign in.": "G-Tool oturum açtığında başlayacak.",
   "G-Tool could not be added to startup. You can try again in Settings.": "G-Tool başlangıca eklenemedi. Ayarlar'dan yeniden deneyebilirsin.",
-  "G-Tool checks for updates when it opens and every hour while it runs. To get notices on time, turn on Launch at login in Settings, under General.": "G-Tool güncellemeleri açılışta ve çalıştığı sürece saatte bir denetler. Bildirimleri zamanında almak için Ayarlar'daki Genel bölümünden Oturum açıldığında başlat seçeneğini aç."
+  "G-Tool checks for updates when it opens and every hour while it runs. To get notices on time, turn on Launch at login in Settings, under General.": "G-Tool güncellemeleri açılışta ve çalıştığı sürece saatte bir denetler. Bildirimleri zamanında almak için Ayarlar'daki Genel bölümünden Oturum açıldığında başlat seçeneğini aç.",
+  "Trim & Download": "Kırp İndir",
+  "Download video  ↓": "Videoyu indir  ↓",
+  "Cancelled.": "İptal edildi."
 }

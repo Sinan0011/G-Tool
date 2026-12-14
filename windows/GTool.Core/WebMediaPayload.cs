@@ -25,7 +25,23 @@ public sealed record WebMediaPayload(string Url,string Kind,string? Thumbnail=nu
             // Like the Mac payload: the mobile host, and profile grids that put the username before /p/ or /reel/.
             if(url.Host is not ("instagram.com" or "www.instagram.com" or "m.instagram.com"))continue;var match=Regex.Match(url.AbsolutePath,@"^/(?:[A-Za-z0-9._]{1,30}/)?(p|reel|reels|tv)/([A-Za-z0-9_-]+)/?",RegexOptions.CultureInvariant,TimeSpan.FromSeconds(1));if(match.Success)return new("https://www.instagram.com/"+(match.Groups[1].Value is "reels" or "tv"?"reel":match.Groups[1].Value)+"/"+match.Groups[2].Value+"/",match.Groups[1].Value=="p"?"instagramPhotos":"instagramReel");
         }
-        var first=urls.FirstOrDefault();if(first is null)return null;var ext=Path.GetExtension(first.AbsolutePath).ToLowerInvariant();return new(first.AbsoluteUri,new[]{".jpg",".jpeg",".png",".webp",".avif",".gif",".heic",".svg",".bmp",".tiff",".tif"}.Contains(ext)?"image":"media");
+        // A dragged picture arrives as <img src>, often wrapped in a link to its article. Without a video in the
+        // fragment, the picture itself is what was dragged, even when its address has no file extension.
+        if(html is not null&&!Regex.IsMatch(html,@"<video\b",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1)))
+            foreach(Match match in Regex.Matches(html,"<img\\b[^>]*?\\bsrc\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)'|([^\\s>\"']+))",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1)))
+            {
+                var source=WebUtility.HtmlDecode(match.Groups[1].Success?match.Groups[1].Value:match.Groups[2].Success?match.Groups[2].Value:match.Groups[3].Value);
+                if(Uri.TryCreate(source,UriKind.Absolute,out var picture)&&picture.Scheme is "http" or "https"&&string.IsNullOrEmpty(picture.UserInfo)&&picture.Host.Contains('.'))return new(picture.AbsoluteUri,"image");
+            }
+        var first=urls.FirstOrDefault();if(first is null)return null;return new(first.AbsoluteUri,IsImageAddress(first)?"image":"media");
+    }
+    private static readonly string[] ImageExtensions=["jpg","jpeg","png","webp","avif","gif","heic","svg","bmp","tiff","tif"];
+    /// Image CDNs often name the format in the query (format=webp, fm=jpg) instead of the path.
+    private static bool IsImageAddress(Uri url)
+    {
+        if(ImageExtensions.Contains(Path.GetExtension(url.AbsolutePath).TrimStart('.').ToLowerInvariant()))return true;
+        foreach(var pair in url.Query.TrimStart('?').Split('&')){var parts=pair.Split('=',2);if(parts.Length==2&&parts[0].ToLowerInvariant() is "format" or "fm" or "ext" or "type"&&ImageExtensions.Contains(Uri.UnescapeDataString(parts[1]).ToLowerInvariant().Replace("image/","")))return true;}
+        return false;
     }
     public static string? YoutubeId(Uri url)
     {
