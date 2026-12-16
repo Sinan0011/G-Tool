@@ -20,7 +20,8 @@ internal static class UIAudit
     internal static readonly string[] SceneIds =
     [
         "home.empty", "home.selected", "home.launch-question", "library", "settings.general", "settings.formats",
-        "settings.updates", "help", "settings.page", "wheel.pdf-multiple", "editor.crop-image", "editor.annotate-image", "editor.frame-image"
+        "settings.updates", "help", "settings.page", "wheel.pdf-multiple", "editor.crop-image", "editor.annotate-image", "editor.frame-image",
+        "live-clip.read", "live-clip.manual"
     ];
     private static readonly string[] Appearances = ["light", "dark"];
     private static readonly string[] Languages = ["en", "tr"];
@@ -190,6 +191,8 @@ internal static class UIAudit
                 "editor.crop-image" => new ToolEditor(owner, "crop", "Crop Image", fixtures.Image, preview: fixtures.Bitmap),
                 "editor.annotate-image" => new ToolEditor(owner, "annotate", "Annotate", fixtures.Image, preview: fixtures.Bitmap),
                 "editor.frame-image" => new ToolEditor(owner, "frameImage", "Frame Image", fixtures.Image, preview: fixtures.Bitmap),
+                "live-clip.read" => new LiveClipWindow(owner, "NTV Canlı Yayın", new TimeSpan(1, 2, 15)),
+                "live-clip.manual" => new LiveClipWindow(owner, "NTV Canlı Yayın", null),
                 _ => throw new ArgumentException("Unknown scene: " + capture.Scene)
             };
             if (!ReferenceEquals(subject, owner)) ShowAtMinimum(subject);
@@ -298,6 +301,8 @@ internal static class UIAudit
             "home.empty" => subject == owner && !owner.LibraryVisible && owner.SelectedFiles.Count == 0,
             "home.selected" => subject == owner && !owner.LibraryVisible && owner.SelectedFiles.SequenceEqual(new[] { fixtures.Image }),
             "home.launch-question" => subject == owner && owner.LaunchBannerVisible && !owner.LibraryVisible,
+            "live-clip.read" => subject is LiveClipWindow { CanGet: true, StartText: "1:02:15" },
+            "live-clip.manual" => subject is LiveClipWindow { CanGet: false, StartText: "" },
             "help" => subject == owner && owner.HelpVisible && owner.HelpPage.IsVisible,
             "settings.page" => subject == owner && owner.SettingsVisible && owner.SettingsPage.IsVisible && Descendants<ListBox>(owner).Any(list => Equals(list.SelectedItem, "General")),
             "library" => subject == owner && owner.LibraryVisible && Descendants<ListBox>(owner).Any() && owner.SearchField.IsVisible,

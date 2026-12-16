@@ -32,13 +32,16 @@ public sealed partial class WebDownload(Toolchain tools)
         await PublicNetwork.EnsurePublicAsync(uri,token);
         var args=new List<string>{"--ignore-config","--no-playlist","--no-part","--no-overwrites","--no-cache-dir","--restrict-filenames","--no-mtime","--progress","--newline","--progress-template","download:GTOOL:%(progress.downloaded_bytes)s:%(progress.total_bytes,progress.total_bytes_estimate)s","--print","after_move:filepath","--ffmpeg-location",FfmpegLocation,"--js-runtimes","deno:"+tools.Executable("deno"),"-P",tx.StagingDirectory,"-o","%(title).160B [%(id)s].%(ext)s"};
         if(kind=="audio")args.AddRange(["-x","--audio-format","mp3"]);else if(kind=="thumbnail")args.AddRange(["--skip-download","--write-thumbnail","--convert-thumbnails","jpg"]);else args.AddRange(["-f",maximumHeight is {} height?$"bv*[height<={height}]+ba/b[height<={height}]/bv*+ba/b":"bv*+ba/b","--merge-output-format","mp4"]);
-        args.AddRange(["--",uri.AbsoluteUri]);
+        args.AddRange(["--match-filters","!is_live","--print","pre_process:GTOOL-LIVE:%(is_live)s","--",uri.AbsoluteUri]);
         progress?.Report(new(null,"Resolving media…"));
+        var live=false;
         await ProcessRunner.RunAsync(tools.Executable("yt-dlp"),args,token,line=>
         {
+            if(line.Trim()=="GTOOL-LIVE:True")live=true;
             if(ProgressFraction(line) is {} fraction)progress?.Report(new(fraction,"Downloading media…"));
         });
         var files=Directory.GetFiles(tx.StagingDirectory).Where(p=>new FileInfo(p).Length>0).ToList();
+        if(files.Count==0&&live)throw new IOException("This stream is still live. For YouTube, rewind it and choose Clip from Live in the wheel.");
         if(files.Count==0)throw new IOException("No public downloadable media found. Some sites require sign-in or do not expose downloadable media.");
         if(kind=="video"&&maximumHeight is {} limit)
         {
