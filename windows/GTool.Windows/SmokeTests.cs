@@ -72,10 +72,12 @@ internal static class SmokeTests
         Check(imagePixel[2]>200&&imagePixel[1]>150&&imagePixel[0]<50,"Clipboard image pixels changed");
         var drops=new System.Collections.Specialized.StringCollection{source,tagged};Clipboard.SetFileDropList(drops);FindButton("Home").Focus();DesktopInput.Key(window,Key.V,control:true);
         Check(window.SelectedFiles.Count==2&&window.SelectedFiles.Contains(source),"File-list paste failed");
-        Clipboard.SetText("https://www.youtube.com/watch?v=fixture");FindButton("Home").Focus();DesktopInput.Key(window,Key.D,control:true,shift:true);
-        Check(window.LinkField.Text.Contains("watch?v=fixture")&&window.LinkField.IsKeyboardFocused,"Copied-link shortcut failed");Capture(window.DownloadWindow,"windows-download.png");
-        Clipboard.SetText("ordinary field paste");DesktopInput.Key(window.DownloadWindow,Key.V,control:true);
-        Check(window.LinkField.Text.Contains("ordinary field paste")&&library.Entries.Count==3,"Link field paste was intercepted");window.DownloadWindow.Close();
+        var downloadWindows=Application.Current.Windows.Count;Clipboard.SetText("https://www.youtube.com/watch?v=fixture");FindButton("Home").Focus();DesktopInput.Key(window,Key.D,control:true,shift:true);
+        Check(window.LinkField.Text.Contains("watch?v=fixture")&&window.LinkField.IsKeyboardFocused,"Copied-link shortcut failed");Check(Application.Current.Windows.Count==downloadWindows&&!window.LibraryVisible,"The download form opened a second window");Capture(window,"windows-download.png");
+        Clipboard.SetText("ordinary field paste");DesktopInput.Key(window,Key.V,control:true);
+        Check(window.LinkField.Text.Contains("ordinary field paste")&&library.Entries.Count==3,"Link field paste was intercepted");
+        var qualityInfo=new WebMediaInfo("Fixture","fixture",null,[720,1080],false){Qualities=[new(1080,"1080p",2_000_000),new(720,"720p",1_000_000)]};(bool Go,int? Height) Pick(Action act){var task=window.PickQualityAsync(qualityInfo);DesktopInput.Pump();act();for(var n=0;n<50&&!task.IsCompleted;n++)DesktopInput.Pump();return task.IsCompletedSuccessfully?task.Result:throw new InvalidOperationException("The quality question stayed open");}
+        Check(Pick(()=>{DesktopInput.Key(window,Key.Down);DesktopInput.Key(window,Key.Enter);}) is (true,720)&&Pick(()=>DesktopInput.Key(window,Key.Enter)) is (true,null)&&!Pick(()=>DesktopInput.Key(window,Key.Escape)).Go&&!Pick(()=>window.LinkField.Text="https://example.com/other").Go&&Application.Current.Windows.Count==downloadWindows,"The quality question in the main window answered wrongly");
         Clipboard.Clear();window.Import(new DataObject());Check(library.Entries.Count==3,"Empty clipboard created a Library item");
         var reloaded=new LibraryStore(library.DirectoryPath);Check(reloaded.Entries.Count==3&&reloaded.Appearance=="dark","Library or appearance did not survive reload");
         var remove=ImageEngine.Apply("resize",[source],root,new(Width:120))[0];library.Record("Resize",[remove]);File.Delete(remove);reloaded=new LibraryStore(library.DirectoryPath);

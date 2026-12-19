@@ -159,6 +159,47 @@ internal static class ParityChecks
         var partialInfo=WebDownload.ParseInfo("{\"title\":123,\"live_status\":false,\"vcodec\":17,\"formats\":[null,{\"height\":720,\"vcodec\":17},{\"height\":1080,\"vcodec\":\"h264\"}]}","fixture");
         check(partialInfo.Title=="Web media"&&partialInfo.Heights.SequenceEqual(new[]{720,1080})&&!partialInfo.AudioOnly,
             "Malformed optional yt-dlp metadata must not hide playable formats.");try{WebDownload.ParseInfo("{\"is_live\":true}","fixture");throw new Exception("Live stream accepted");}catch(InvalidDataException){check(true,"Web live stream validation");}
+        // Video qualities: best first, short-side names, sizes with sound.
+        var choices=WebDownload.ParseInfo("{\"title\":\"Q\",\"duration\":10,\"formats\":[{\"vcodec\":\"none\",\"acodec\":\"none\",\"height\":45},{\"vcodec\":\"none\",\"acodec\":\"opus\",\"filesize\":1000},{\"vcodec\":\"avc1\",\"acodec\":\"mp4a\",\"width\":640,\"height\":360,\"tbr\":8},{\"vcodec\":\"avc1\",\"acodec\":\"none\",\"width\":1920,\"height\":1080,\"fps\":30,\"filesize\":5000},{\"vcodec\":\"av01\",\"acodec\":\"none\",\"width\":1920,\"height\":1080,\"fps\":60,\"filesize\":4000},{\"vcodec\":\"avc1\",\"acodec\":\"none\",\"width\":1920,\"height\":800}]}","fixture").Qualities;
+        check(choices.SequenceEqual(new WebQuality[]{new(1080,"1080p  ·  60 fps",5000),new(800,"1080p",null),new(360,"360p",10000)}),"Video quality list is wrong: "+string.Join(" | ",choices));
+        check(WebDownload.ParseInfo("{\"formats\":[{\"vcodec\":\"avc1\",\"width\":1080,\"height\":1920}]}","fixture").Qualities is [{Height:1920,Name:"1080p"}],"An upright video was named after its long side");
+        // Download errors: the version warning is not shown, the reason is.
+        check(WebDownload.Explain("WARNING: Your yt-dlp version (2026.08.19) is older than 90 days!\n         It is strongly recommended to always use the latest version.\nERROR: [twitter] 2055: Video #1 is unavailable").StartsWith("No downloadable video was found",StringComparison.Ordinal),"A download error showed yt-dlp's own log");
+        check(WebDownload.Explain("ERROR: [generic] abc: Something odd; please report this issue on https://example.com")=="Something odd"&&WebDownload.Explain("Plain message")=="Plain message","An unknown download error lost its reason");
+        check(WebDownload.Explain("WARNING: old")=="The download did not finish. Try again."&&WebDownload.Explain("ERROR: [x] 1: HTTP Error 404: Not Found").StartsWith("This video is not available.",StringComparison.Ordinal),"A warning was shown as the error");
+        check(WebDownload.Explain("ERROR: [Instagram] Abc: Requested content is not available, rate-limit reached or login required. Use --cookies").Contains("signed in",StringComparison.Ordinal),"A private Instagram post was reported as a rate limit");
+        check(WebMediaPayload.Parse("https://instagram.fist1-1.fna.fbcdn.net/v/t51.2885-15/123_n.jpg?stp=dst-jpg_e35&oh=00_Ab&oe=69") is {Kind:"image"} copied&&WebImageSource.For(new(copied.Url)) is {Exact.Count:0,Guesses.Count:0},"A copied Instagram picture address was not taken as it is");
+        // Pictures: the original instead of the preview, on any site.
+        const string steam="https://images.steamusercontent.com/ugc/37481700669244807/8AD4DACE323CEDDFB304A76337FA13EB5A9974C9/";
+        foreach(var (shown,original) in new[]{
+            (steam+"?imw=320&&ima=fit&letterbox=false",steam),
+            ("https://pbs.twimg.com/media/Abc?format=jpg&name=small","https://pbs.twimg.com/media/Abc?format=jpg&name=orig"),
+            ("https://pbs.twimg.com/media/Abc.jpg:large","https://pbs.twimg.com/media/Abc.jpg?name=orig"),
+            ("https://pbs.twimg.com/profile_images/1/abc_400x400.jpg","https://pbs.twimg.com/profile_images/1/abc.jpg"),
+            ("https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/A.png/330px-A.png","https://upload.wikimedia.org/wikipedia/commons/4/47/A.png"),
+            ("https://i.pinimg.com/236x/d5/3b/01/d53b.jpg","https://i.pinimg.com/originals/d5/3b/01/d53b.jpg"),
+            ("https://preview.redd.it/some-title-v0-abc123.jpeg?width=640&s=1f","https://i.redd.it/abc123.jpeg"),
+            ("https://preview.redd.it/abc123.png?width=640&s=1f","https://i.redd.it/abc123.png"),
+            ("https://lh3.googleusercontent.com/abc=w400-h300-no","https://lh3.googleusercontent.com/abc=s0"),
+            ("https://example.com/cdn-cgi/image/width=300,quality=70/media/a.jpg","https://example.com/media/a.jpg"),
+            ("https://example.com/_next/image?url=%2Fmedia%2Fa.jpg&w=640&q=75","https://example.com/media/a.jpg")})
+            check(WebImageSource.For(new(shown)).Exact.FirstOrDefault()==original,$"The original picture was not looked for: {shown} -> {WebImageSource.For(new(shown)).Exact.FirstOrDefault()}");
+        check(WebImageSource.For(new("https://blog.example.com/a-300x200.jpg")).Guesses.Contains("https://blog.example.com/a.jpg")&&WebImageSource.For(new("https://cdn.example.com/a?w=300&id=7&q=60")).Guesses.SequenceEqual(new[]{"https://cdn.example.com/a?id=7"}),"A resized copy's full picture was not looked for");
+        check(WebImageSource.For(new(steam)) is {Exact.Count:0,Guesses.Count:0},"A Steam original could be replaced by its re-encoded copy");
+        check(WebImageSource.For(new("https://cdn.example.com/a.jpg?w=300&sig=abc")) is {Exact.Count:0,Guesses.Count:0},"A signed picture address was changed");
+        check(WebMediaPayload.Parse("https://news.example.com/s/1","<a href=\"https://news.example.com/full/big.jpg\"><img src=\"https://cdn.example.com/p/small\" srcset=\"https://cdn.example.com/p/m 640w, https://cdn.example.com/p/l 1920w\"></a>") is {Kind:"image",Url:"https://cdn.example.com/p/small"} fragment&&fragment.Larger!.SequenceEqual(new[]{"https://news.example.com/full/big.jpg","https://cdn.example.com/p/l","https://cdn.example.com/p/m"}),"Larger copies in the dragged page were missed");
+        check(WebMediaPayload.Parse("https://www.google.com/imgres?imgurl=https%3A%2F%2Fa.example.com%2Fbig.jpg&w=9") is {Kind:"image",Url:"https://a.example.com/big.jpg"},"An image search result saved its preview");
+        check(WebMediaPayload.Parse(steam+"?imw=1024&&ima=fit") is {Kind:"image"}&&WebMediaPayload.Parse("https://steamcommunity.com/sharedfiles/filedetails/?id=181142704&l=turkish") is {Kind:"steamPage",Url:"https://steamcommunity.com/sharedfiles/filedetails/?id=181142704"},"A Steam picture was treated as video");
+        check(WebImageSource.SteamPicture("<link rel=\"image_src\" href=\""+steam+"?imw=5000&amp;imh=5000\">")==steam+"?imw=5000&imh=5000"&&WebImageSource.SteamPicture("<meta property=\"og:image\" content=\"https://evil.example/x.jpg\">") is null,"The picture on a Steam page was not found");
+        check(new ShownImage([0xFF,0xD8,0xFF,0xE0,..new byte[20]]).Extension=="jpg"&&new ShownImage([.."RIFF0000WEBPVP8 "u8]).Extension=="webp"&&new ShownImage([.."<!DOCTYPE html><html>"u8]).Extension is null&&new ShownImage([0x4D,0x5A,..new byte[20]]).Extension is null,"A dragged file was taken for a picture by its name");
+        {
+            // A picture the site refuses is saved from the browser's own copy.
+            var folder=Path.Combine(root,"Browser picture");Directory.CreateDirectory(folder);var drawn=Path.Combine(folder,"p.png");PhotoCodec.EncodePixels(new byte[8*6*4],8,6,drawn,"png");var pictureBytes=File.ReadAllBytes(drawn);
+            var saved=WebImageSource.DownloadBestAsync(new("https://picture.invalid.example/private.png"),null,folder,null,default,new(pictureBytes)).GetAwaiter().GetResult();check(Path.GetFileName(saved)=="Image.png"&&File.ReadAllBytes(saved).SequenceEqual(pictureBytes)&&!Directory.Exists(Path.Combine(folder,"sizes")),"The browser's copy of a private picture was not saved");
+            var refused=false;try{WebImageSource.DownloadBestAsync(new("https://picture.invalid.example/private.png"),null,folder,null,default).GetAwaiter().GetResult();}catch(Exception error)when(error is HttpRequestException or IOException){refused=true;}check(refused,"A missing picture was reported as saved");
+        }
+        WebImageSource.Copy preview=new("s.jpg",1000,10),full=new("l.jpg",4000,5),same=new("p.png",1000,90),tiny=new("t.jpg",9,9),moving=new("m.gif",1000,10);
+        check(WebImageSource.Choose(preview,[],[full,same])==full&&WebImageSource.Choose(preview,[],[same])==same&&WebImageSource.Choose(full,[same],[])==same&&WebImageSource.Choose(preview,[tiny],[])==preview&&WebImageSource.Choose(moving,[full],[])==moving&&WebImageSource.Choose(null,[],[]) is null,"The wrong picture copy was kept");
         // Live clips: piece numbers, typed times, choice of formats and names.
         check(WebDownload.LiveRange(4623616,5,TimeSpan.FromHours(1),TimeSpan.FromMinutes(5))==(4622896,4622956),"Live clip covers the wrong pieces");
         check(WebDownload.LiveRange(100,5,TimeSpan.FromMinutes(2),TimeSpan.FromMinutes(30))==(76,100)&&WebDownload.LiveRange(10,5,TimeSpan.FromHours(2),TimeSpan.FromMinutes(1))==(0,10),"Live clip runs past the start or the live edge");

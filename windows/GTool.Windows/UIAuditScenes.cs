@@ -7,6 +7,12 @@ namespace GTool.Windows;
 public sealed partial class MainWindow
 {
     internal IReadOnlyList<ToolChoice> UIAuditToolChoices => Choices();
+    internal void UIAuditShowQuality()
+    {
+        link.Text = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+        qualityHost.Child = new QualityPicker("Örnek video", [new(2160, "2160p  ·  60 fps", 1_470_000_000), new(1080, "1080p  ·  60 fps", 282_000_000), new(720, "720p", 95_000_000)], _ => { }) { Margin = new(0, 12, 0, 12) };
+        L10n.Attach(qualityHost); UpdateLayout(); homeScroll.ScrollToVerticalOffset(webCard!.TranslatePoint(new(0, 0), home).Y);
+    }
 }
 
 public sealed partial class ToolEditor

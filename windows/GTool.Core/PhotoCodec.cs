@@ -22,6 +22,8 @@ public static class PhotoCodec
         config.Policy.Data="<policymap><policy domain='delegate' rights='none' pattern='*'/><policy domain='coder' rights='none' pattern='{HTTPS,HTTP,URL,FTP,MSL,EPHEMERAL,PS,PS2,PS3,EPS,PDF,XPS}'/><policy domain='path' rights='none' pattern='@*'/></policymap>";
         MagickNET.Initialize(config);ResourceLimits.Memory=512UL*1024*1024;ResourceLimits.Disk=0;ResourceLimits.Width=30000;ResourceLimits.Height=30000;ResourceLimits.ListLength=500;ResourceLimits.Thread=2;
     }
+    /// How many pixels a picture has, read from its header. Zero when it cannot be read.
+    internal static long Pixels(string path){try{if(FeatureCatalog.Extension(path)=="svg")return 0;using var stream=File.OpenRead(path);var info=new MagickImageInfo(stream,new MagickReadSettings{FrameCount=1,Format=Format(FeatureCatalog.Extension(path))});return (long)info.Width*info.Height;}catch(Exception error)when(error is MagickException or ArgumentException or IOException or NotSupportedException){return 0;}}
     public static MagickImage Read(string path)
     {
         if(!FeatureCatalog.IsImage(path)&&FeatureCatalog.Extension(path)!="gif")throw new ArgumentException("Choose an image.");

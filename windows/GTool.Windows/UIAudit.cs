@@ -21,7 +21,7 @@ internal static class UIAudit
     [
         "home.empty", "home.selected", "home.launch-question", "library", "settings.general", "settings.formats",
         "settings.updates", "help", "settings.page", "wheel.pdf-multiple", "editor.crop-image", "editor.annotate-image", "editor.frame-image",
-        "live-clip.read", "live-clip.manual"
+        "live-clip.read", "live-clip.manual", "quality", "home.quality"
     ];
     private static readonly string[] Appearances = ["light", "dark"];
     private static readonly string[] Languages = ["en", "tr"];
@@ -179,19 +179,21 @@ internal static class UIAudit
         try
         {
             if (capture.Scene == "library") owner.ShowLibrary(true);
+            if (capture.Scene == "home.quality") owner.Loaded += (_, _) => owner.UIAuditShowQuality();
             if (capture.Scene == "help") owner.ShowPage(AppPage.Help);
             if (capture.Scene == "home.launch-question") { owner.LaunchAtLoginEnabled = () => false; owner.SetLaunchAtLogin = _ => { }; owner.ResetLaunchQuestionForCheck(); owner.OfferLaunchAtLogin(); }
             if (capture.Scene == "settings.page") owner.ShowPage(AppPage.Settings);
             ShowAtMinimum(owner);
             subject = capture.Scene switch
             {
-                "home.empty" or "home.selected" or "home.launch-question" or "library" or "help" or "settings.page" => owner,
+                "home.empty" or "home.quality" or "home.selected" or "home.launch-question" or "library" or "help" or "settings.page" => owner,
                 "settings.general" or "settings.formats" or "settings.updates" => Settings(owner, preferences, library, capture.Scene),
                 "wheel.pdf-multiple" => new WheelWindow(owner, owner.UIAuditToolChoices, _ => { }),
                 "editor.crop-image" => new ToolEditor(owner, "crop", "Crop Image", fixtures.Image, preview: fixtures.Bitmap),
                 "editor.annotate-image" => new ToolEditor(owner, "annotate", "Annotate", fixtures.Image, preview: fixtures.Bitmap),
                 "editor.frame-image" => new ToolEditor(owner, "frameImage", "Frame Image", fixtures.Image, preview: fixtures.Bitmap),
                 "live-clip.read" => new LiveClipWindow(owner, "NTV Canlı Yayın", new TimeSpan(1, 2, 15)),
+                "quality" => new QualityWindow(owner, "Örnek video", [new(2160, "2160p  ·  60 fps", 1_470_000_000), new(1080, "1080p  ·  60 fps", 282_000_000), new(720, "720p", 95_000_000), new(480, "480p", null), new(360, "360p", 46_000_000), new(240, "240p", 38_000_000), new(144, "144p", 35_000_000)]),
                 "live-clip.manual" => new LiveClipWindow(owner, "NTV Canlı Yayın", null),
                 _ => throw new ArgumentException("Unknown scene: " + capture.Scene)
             };
@@ -302,6 +304,8 @@ internal static class UIAudit
             "home.selected" => subject == owner && !owner.LibraryVisible && owner.SelectedFiles.SequenceEqual(new[] { fixtures.Image }),
             "home.launch-question" => subject == owner && owner.LaunchBannerVisible && !owner.LibraryVisible,
             "live-clip.read" => subject is LiveClipWindow { CanGet: true, StartText: "1:02:15" },
+            "home.quality" => subject == owner && !owner.LibraryVisible && Descendants<QualityPicker>(owner).Any(picker => picker is { Count: 3, IsVisible: true }),
+            "quality" => subject is QualityWindow { Count: 7, ChosenHeight: null },
             "live-clip.manual" => subject is LiveClipWindow { CanGet: false, StartText: "" },
             "help" => subject == owner && owner.HelpVisible && owner.HelpPage.IsVisible,
             "settings.page" => subject == owner && owner.SettingsVisible && owner.SettingsPage.IsVisible && Descendants<ListBox>(owner).Any(list => Equals(list.SelectedItem, "General")),

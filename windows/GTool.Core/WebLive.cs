@@ -21,7 +21,7 @@ public sealed partial class WebDownload
     {
         var uri=Validate(WebMediaPayload.Parse(input)?.Url??input);if(WebMediaPayload.YoutubeId(uri) is null)throw new ArgumentException("Clips can be taken from YouTube live streams only.");
         await PublicNetwork.EnsurePublicAsync(uri,token);
-        var result=await ProcessRunner.RunAsync(tools.Executable("yt-dlp"),["--ignore-config","--no-playlist","--no-cache-dir","--skip-download","--live-from-start","--dump-single-json","--no-progress","--js-runtimes","deno:"+tools.Executable("deno"),"--",uri.AbsoluteUri],token);
+        var result=await YtDlpAsync(["--ignore-config","--no-playlist","--no-cache-dir","--skip-download","--live-from-start","--dump-single-json","--no-progress","--js-runtimes","deno:"+tools.Executable("deno"),"--",uri.AbsoluteUri],token);
         return ParseLive(result.Output);
     }
     public static LiveStream? ParseLive(string json)

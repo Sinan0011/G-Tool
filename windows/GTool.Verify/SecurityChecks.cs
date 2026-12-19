@@ -72,6 +72,8 @@ internal static class SecurityChecks
         check(tools.Outdated,"Tools without a version record were not offered an update");
         File.WriteAllText(Path.Combine(folder,"packages.txt"),"older");check(tools.Outdated,"Older tools were not offered an update");
         File.WriteAllText(Path.Combine(folder,"packages.txt"),Toolchain.PackagesFingerprint);check(!tools.Outdated,"Current tools were offered an update");
+        foreach(var name in new[]{"ffprobe","yt-dlp","deno"})File.WriteAllBytes(Path.Combine(folder,name+(OperatingSystem.IsWindows()?".exe":"")),[1]);foreach(var file in Directory.GetFiles(folder))ToolInstallation.MakeExecutable(file);var pins=Toolchain.PackagesFingerprint.Split(';');
+        File.WriteAllText(Path.Combine(folder,"packages.txt"),pins[0]+";older;"+pins[2]);check(tools.Outdated&&tools.PendingNames.SequenceEqual(new[]{"yt-dlp"}),"A yt-dlp update downloads the other tools again");
         var key=new Org.BouncyCastle.Crypto.Generators.Ed25519KeyPairGenerator();key.Init(new Org.BouncyCastle.Crypto.Parameters.Ed25519KeyGenerationParameters(new Org.BouncyCastle.Security.SecureRandom()));var pair=key.GenerateKeyPair();
         var archive=Path.Combine(folder,"signed.bin");File.WriteAllBytes(archive,[1,2,3,4]);
         var signer=new Org.BouncyCastle.Crypto.Signers.Ed25519Signer();signer.Init(true,pair.Private);signer.BlockUpdate([1,2,3,4],0,4);var signature=Convert.ToBase64String(signer.GenerateSignature());var publicKey=((Org.BouncyCastle.Crypto.Parameters.Ed25519PublicKeyParameters)pair.Public).GetEncoded();

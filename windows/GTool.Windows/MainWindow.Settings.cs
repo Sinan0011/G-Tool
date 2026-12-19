@@ -41,19 +41,19 @@ public sealed partial class MainWindow
     }
     private void SetDownloadKind(WebMediaPayload payload,string? chosen=null)
     {
-        var formats=payload.Kind switch{"youtube"=>new[]{"video","audio","thumbnail"},"instagramPhotos"=>["photos"],"instagramReel"=>["video","audio"],"image"=>["image"],_=>["video","audio","image"]};downloadKind.ItemsSource=formats;downloadKind.SelectedItem=formats.Contains(chosen??"")?chosen:formats[0];
+        var formats=payload.Kind switch{"youtube"=>new[]{"video","audio","thumbnail"},"instagramPhotos"=>["photos"],"instagramReel"=>["video","audio"],"image" or "steamPage"=>["image"],_=>["video","audio","image"]};downloadKind.ItemsSource=formats;downloadKind.SelectedItem=formats.Contains(chosen??"")?chosen:formats[0];
     }
     private void OnGlobalDrop(string action,IDataObject data,string? hint)
     {
-        if(busy)return;var paths=data.GetData(DataFormats.FileDrop) as string[];var payload=DragPayload.Parse(data,hint);
+        if(busy)return;var paths=data.GetData(DataFormats.FileDrop) as string[];var payload=DragPayload.Parse(data,hint);var shown=payload?.Kind=="image"?DragPayload.Shown(data):null;
         Dispatcher.BeginInvoke(async()=>
         {
             if(busy)return;
             if(paths is {Length:>0}&&!action.StartsWith("download:",StringComparison.Ordinal)){files.Clear();Add(paths);if(action.StartsWith("convert:",StringComparison.Ordinal))await EditAsync(new(action,"Convert","↗"));else if(new[]{"share","float","copy","move","copyPath","terminal"}.Contains(action))await PerformFileAction(action,paths);else await EditAsync(new(action,FeatureCatalog.ToolNames.GetValueOrDefault(action,action),"✦"));}
             else if(payload is not null&&action is "download:trim")await TrimDownloadAsync(payload);
             else if(payload is not null&&action is "download:clip")await LiveClipAsync(payload,globalDrag?.SourceWindow??IntPtr.Zero);
-            else if(payload is not null&&action.StartsWith("download:",StringComparison.Ordinal)&&action!="download:auto")await DirectDownloadAsync(payload,action[9..]);
-            else if(payload is not null){link.Text=payload.Url;SetDownloadKind(payload,action.StartsWith("download:",StringComparison.Ordinal)?action[9..]:null);Show();if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();OpenDownload();}
+            else if(payload is not null&&action.StartsWith("download:",StringComparison.Ordinal)&&action!="download:auto")await DirectDownloadAsync(payload,action[9..],shown);
+            else if(payload is not null){link.Text=payload.Url;largerImages=(payload.Url,payload.Larger,shown);SetDownloadKind(payload,action.StartsWith("download:",StringComparison.Ordinal)?action[9..]:null);Show();if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();OpenDownload();}
         });
     }
 }

@@ -18,12 +18,12 @@ public sealed partial class WebDownload(Toolchain tools)
         if(!Uri.TryCreate(input,UriKind.Absolute,out var url)||url.Scheme is not ("http" or "https")||!string.IsNullOrEmpty(url.UserInfo)||!PublicNetwork.IsPublicHost(url))throw new ArgumentException("Paste a public http(s) media or page link.");return url;
     }
     internal string FfmpegLocation=>Path.GetDirectoryName(tools.Executable("ffmpeg"))!;
-    public async Task<IReadOnlyList<string>> DownloadAsync(string input,string kind,string destination,IProgress<OperationProgress>? progress=null,CancellationToken token=default,int? maximumHeight=null,IReadOnlySet<int>? selectedPhotos=null)
+    public async Task<IReadOnlyList<string>> DownloadAsync(string input,string kind,string destination,IProgress<OperationProgress>? progress=null,CancellationToken token=default,int? maximumHeight=null,IReadOnlySet<int>? selectedPhotos=null,IReadOnlyList<string>? largerImages=null,ShownImage? shownImage=null)
     {
         if(maximumHeight is <2 or >16384)throw new ArgumentException("Choose a supported maximum video height.");
         var payload=WebMediaPayload.Parse(input);var uri=Validate(payload?.Url??input);if(kind is not ("video" or "audio" or "thumbnail" or "photos" or "image"))throw new ArgumentException("Choose video, audio, thumbnail or images.");
         using var tx=new ExportTransaction(destination);
-        if(kind=="image"||payload?.Kind=="image")return Marked(uri,tx.Publish([await WebPhotos.DownloadImageAsync(uri.AbsoluteUri,tx.StagingDirectory,progress,token)],token));
+        if(kind=="image"||payload?.Kind is "image" or "steamPage"){progress?.Report(new(null,"Downloading image…"));var picture=payload?.Kind=="steamPage"?await WebImageSource.SteamPictureAsync(uri,token):uri;return Marked(uri,tx.Publish([await WebImageSource.DownloadBestAsync(picture,largerImages??payload?.Larger,tx.StagingDirectory,progress,token,shownImage)],token));}
         if(kind=="thumbnail"&&WebMediaPayload.YoutubeId(uri) is {} id)return Marked(uri,tx.Publish([await WebPhotos.YoutubeThumbnail(id,tx.StagingDirectory,progress,token)],token));
         if(kind=="photos")
         {
@@ -35,7 +35,7 @@ public sealed partial class WebDownload(Toolchain tools)
         args.AddRange(["--match-filters","!is_live","--print","pre_process:GTOOL-LIVE:%(is_live)s","--",uri.AbsoluteUri]);
         progress?.Report(new(null,"Resolving media…"));
         var live=false;
-        await ProcessRunner.RunAsync(tools.Executable("yt-dlp"),args,token,line=>
+        await YtDlpAsync(args,token,line=>
         {
             if(line.Trim()=="GTOOL-LIVE:True")live=true;
             if(ProgressFraction(line) is {} fraction)progress?.Report(new(fraction,"Downloading media…"));
@@ -52,7 +52,7 @@ public sealed partial class WebDownload(Toolchain tools)
     private static IReadOnlyList<string> Marked(Uri origin,IReadOnlyList<string> files){Provenance.MarkDownloaded(origin,files);return files;}
     public async Task<WebPhoto[]> InspectPhotosAsync(string input,CancellationToken token=default)
     {
-        var uri=Validate(input);if(WebMediaPayload.Parse(input)?.Kind!="instagramPhotos")throw new ArgumentException("Choose an Instagram photo post link.");await PublicNetwork.EnsurePublicAsync(uri,token);var result=await ProcessRunner.RunAsync(tools.Executable("yt-dlp"),["--ignore-config","--no-cache-dir","--yes-playlist","--playlist-end","51","--ignore-no-formats-error","--skip-download","--dump-single-json","--no-progress","--",uri.AbsoluteUri],token);return WebPhotos.Instagram(result.Output);
+        var uri=Validate(input);if(WebMediaPayload.Parse(input)?.Kind!="instagramPhotos")throw new ArgumentException("Choose an Instagram photo post link.");await PublicNetwork.EnsurePublicAsync(uri,token);var result=await YtDlpAsync(["--ignore-config","--no-cache-dir","--yes-playlist","--playlist-end","51","--ignore-no-formats-error","--skip-download","--dump-single-json","--no-progress","--",uri.AbsoluteUri],token);return WebPhotos.Instagram(result.Output);
     }
     private sealed class ProgressScope(IProgress<OperationProgress>? progress,int index,int total):IProgress<OperationProgress>{public void Report(OperationProgress value)=>progress?.Report(value with{Fraction=value.Fraction is {} n?(index+n)/total*.98:null,Label=$"Photo {index+1} of {total}…"});}
 }

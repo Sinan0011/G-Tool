@@ -5,15 +5,16 @@ public sealed partial class MainWindow
 {
     // Set only while a wheel download runs, so the result lands in the download folder without asking.
     private string? destinationOverride;private string? editorSaveLabel;
-    private static bool NeedsMediaTools(WebMediaPayload payload,string kind)=>kind is not ("image" or "photos")&&!(kind=="thumbnail"&&payload.Kind=="youtube")&&payload.Kind!="image";
-    /// A wheel download opens no window: it starts at once, shows the progress strip and saves to the download folder.
-    private async Task DirectDownloadAsync(WebMediaPayload payload,string kind)
+    private static bool NeedsMediaTools(WebMediaPayload payload,string kind)=>kind is not ("image" or "photos")&&!(kind=="thumbnail"&&payload.Kind=="youtube")&&payload.Kind is not ("image" or "steamPage");
+    /// A wheel download asks at most one question, the video quality, shows the progress strip and saves to the download folder.
+    private async Task DirectDownloadAsync(WebMediaPayload payload,string kind,ShownImage? shown=null)
     {
         if(busy)return;
         if(!tools.Ready&&NeedsMediaTools(payload,kind)){MessageBox.Show(this,L10n.Text("Choose Set up media tools once to enable web downloads."),L10n.Text("Media setup"));return;}
         string url;try{url=WebDownload.Validate(payload.Url).AbsoluteUri;}catch(ArgumentException error){MessageBox.Show(this,L10n.Text(error.Message),L10n.Text("Check your link"));return;}
+        int? height=null;if(kind=="video"&&NeedsMediaTools(payload,kind)){var choice=await AskQualityAsync(url);if(!choice.Go)return;height=choice.Height;}
         destinationOverride=preferences.Value.DownloadFolder;
-        try{await RunAsync((destination,p,t)=>new WebDownload(tools).DownloadAsync(url,kind,destination,p,t,null,null),"Download "+kind);}
+        try{await RunAsync((destination,p,t)=>new WebDownload(tools).DownloadAsync(url,kind,destination,p,t,height,null,payload.Larger,shown),"Download "+kind);}
         finally{destinationOverride=null;}
     }
     /// The video goes to a private folder first; only the trimmed part is saved to the download folder.
@@ -22,7 +23,24 @@ public sealed partial class MainWindow
         if(busy)return;
         if(!tools.Ready){MessageBox.Show(this,L10n.Text("Choose Set up media tools once to enable web downloads."),L10n.Text("Media setup"));return;}
         string url;try{url=WebDownload.Validate(payload.Url).AbsoluteUri;}catch(ArgumentException error){MessageBox.Show(this,L10n.Text(error.Message),L10n.Text("Check your link"));return;}
-        await TrimAfterAsync((folder,p,t)=>new WebDownload(tools).DownloadAsync(url,"video",folder,p,t,null,null));
+        var choice=await AskQualityAsync(url);if(!choice.Go)return;
+        await TrimAfterAsync((folder,p,t)=>new WebDownload(tools).DownloadAsync(url,"video",folder,p,t,choice.Height,null));
+    }
+    /// Lists the qualities this video has. A video with a single quality is not worth a question.
+    private async Task<(bool Go,int? Height)> AskQualityAsync(string url,bool inPage=false)
+    {
+        answerQuality?.Invoke(false);
+        WebMediaInfo? info=null;if(!await WithToastAsync("Checking the video…",async(_,t)=>info=await new WebDownload(tools).InspectAsync(url,t)))return (false,null);
+        if(info is not {Qualities.Count:>1})return (true,null);
+        if(inPage)return await PickQualityAsync(info);
+        var dialog=new QualityWindow(this,info.Title,info.Qualities);return dialog.ShowDialog()==true?(true,dialog.ChosenHeight):(false,null);
+    }
+    /// The card on Home asks in place. Another link, another download or Cancel answers "no".
+    internal async Task<(bool Go,int? Height)> PickQualityAsync(WebMediaInfo info)
+    {
+        var answer=new TaskCompletionSource<bool>();var picker=new QualityPicker(info.Title,info.Qualities,go=>answer.TrySetResult(go)){Margin=new(0,12,0,12)};
+        qualityHost.Child=picker;answerQuality=go=>answer.TrySetResult(go);L10n.Attach(picker);UpdateLayout();picker.BringIntoView();picker.FocusList();
+        var go=await answer.Task;if(ReferenceEquals(qualityHost.Child,picker)){qualityHost.Child=null;answerQuality=null;}return (go,picker.ChosenHeight);
     }
     /// Takes a clip from the past of a running YouTube stream, starting where the viewer has rewound to.
     private async Task LiveClipAsync(WebMediaPayload payload,IntPtr browser)

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 namespace GTool.Core;
-public sealed record WebMediaPayload(string Url,string Kind,string? Thumbnail=null)
+public sealed record WebMediaPayload(string Url,string Kind,string? Thumbnail=null,IReadOnlyList<string>? Larger=null)
 {
     public static WebMediaPayload? Parse(string? text,string? html=null,string? sourceHint=null)
     {
@@ -31,14 +31,16 @@ public sealed record WebMediaPayload(string Url,string Kind,string? Thumbnail=nu
             foreach(Match match in Regex.Matches(html,"<img\\b[^>]*?\\bsrc\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)'|([^\\s>\"']+))",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1)))
             {
                 var source=WebUtility.HtmlDecode(match.Groups[1].Success?match.Groups[1].Value:match.Groups[2].Success?match.Groups[2].Value:match.Groups[3].Value);
-                if(Uri.TryCreate(source,UriKind.Absolute,out var picture)&&picture.Scheme is "http" or "https"&&string.IsNullOrEmpty(picture.UserInfo)&&picture.Host.Contains('.'))return new(picture.AbsoluteUri,"image");
+                if(Uri.TryCreate(source,UriKind.Absolute,out var picture)&&picture.Scheme is "http" or "https"&&string.IsNullOrEmpty(picture.UserInfo)&&picture.Host.Contains('.'))return new(picture.AbsoluteUri,"image",Larger:WebImageSource.FromHtml(html,picture));
             }
+        foreach(var url in urls){if(WebImageSource.SteamPage(url) is {} page)return new(page,"steamPage");if(WebImageSource.SearchResult(url) is {} found)return new(found,"image");}
         var first=urls.FirstOrDefault();if(first is null)return null;return new(first.AbsoluteUri,IsImageAddress(first)?"image":"media");
     }
     private static readonly string[] ImageExtensions=["jpg","jpeg","png","webp","avif","gif","heic","svg","bmp","tiff","tif"];
     /// Image CDNs often name the format in the query (format=webp, fm=jpg) instead of the path.
-    private static bool IsImageAddress(Uri url)
+    internal static bool IsImageAddress(Uri url)
     {
+        if(WebImageSource.IsImageServer(url))return true;
         if(ImageExtensions.Contains(Path.GetExtension(url.AbsolutePath).TrimStart('.').ToLowerInvariant()))return true;
         foreach(var pair in url.Query.TrimStart('?').Split('&')){var parts=pair.Split('=',2);if(parts.Length==2&&parts[0].ToLowerInvariant() is "format" or "fm" or "ext" or "type"&&ImageExtensions.Contains(Uri.UnescapeDataString(parts[1]).ToLowerInvariant().Replace("image/","")))return true;}
         return false;

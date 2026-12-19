@@ -44,6 +44,9 @@ public sealed class Toolchain(string directory,string? searchPath=null)
     private string InstalledFingerprint=>File.Exists(Path.Combine(DirectoryPath,VersionFile))?File.ReadAllText(Path.Combine(DirectoryPath,VersionFile)).Trim():"";
     /// True when downloaded tools are older than the versions pinned in this build. They keep working until replaced.
     public bool Outdated=>Names.Any(n=>Usable(Path.Combine(DirectoryPath,FileName(n))))&&InstalledFingerprint!=PackagesFingerprint;
+    /// An update downloads only what changed, so a new yt-dlp does not bring FFmpeg along again.
+    private IEnumerable<Package> Pending(){var installed=InstalledFingerprint.Split(';');return Packages().Where(p=>!installed.Contains(p.Sha256)||!p.Files.All(f=>Usable(Path.Combine(DirectoryPath,f))));}
+    internal IReadOnlyList<string> PendingNames=>Pending().Select(p=>p.Name).ToArray();
     public async Task InstallAsync(IProgress<OperationProgress>? progress=null,CancellationToken token=default)
     {
         token.ThrowIfCancellationRequested();if(Ready&&!Outdated){progress?.Report(new(1,"Media tools ready"));return;}
@@ -51,7 +54,7 @@ public sealed class Toolchain(string directory,string? searchPath=null)
         var stage=Path.Combine(parent,"tools-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(stage);
         try
         {
-            var packages=Packages().Where(p=>p.Files.Any(f=>Installed(Path.GetFileNameWithoutExtension(f)) is null)).ToArray();
+            var packages=Pending().Where(p=>p.Files.Any(f=>Installed(Path.GetFileNameWithoutExtension(f)) is null)).ToArray();
             for(var n=0;n<packages.Length;n++)
             {
                 var package=packages[n];var archive=Path.Combine(stage,"package-"+n);
@@ -85,11 +88,11 @@ public sealed class Toolchain(string directory,string? searchPath=null)
     // Linux FFmpeg is pinned to a month-end BtbN build because daily builds are deleted after 14 days.
     private static Package[] Packages()=>OperatingSystem.IsWindows()?[
         new Package("FFmpeg 9.0","https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-full_build.zip","759d0a9831c436a0eb331ad36f236c06cb04aaa0005da46571f0e9d3d9206f6b",["ffmpeg.exe","ffprobe.exe"]),
-        new Package("yt-dlp","https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe","66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a",["yt-dlp.exe"]),
+        new Package("yt-dlp","https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe","4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",["yt-dlp.exe"]),
         new Package("Deno","https://github.com/denoland/deno/releases/download/v2.9.7/deno-x86_64-pc-windows-msvc.zip","a0c3101b4158d1dfb7d6a78a7bf0f3de80c96bb423c152beec8beb22786f2238",["deno.exe"])
     ]:OperatingSystem.IsLinux()&&RuntimeInformation.OSArchitecture==Architecture.X64?[
         new Package("FFmpeg 9.0","https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-30-13-08/ffmpeg-n9.0.2-17-g2a571b6068-linux64-gpl-9.0.tar.xz","68ee646831adaae2495618346f3bba94ff207ff83bbd34d643e7004730d66269",["ffmpeg","ffprobe"]),
-        new Package("yt-dlp","https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux","58162f9bfdc27458ea47bfcb311cf47028f17d8154a8bf7d689861d46399230a",["yt-dlp"]),
+        new Package("yt-dlp","https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux","57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a",["yt-dlp"]),
         new Package("Deno","https://github.com/denoland/deno/releases/download/v2.9.7/deno-x86_64-unknown-linux-gnu.zip","c6527f24f4b16031d3ae4fa9f658d5f11534c8d84ce7dc8502420280919c3490",["deno"])
     ]:throw new PlatformNotSupportedException("Media tools setup supports Windows and Linux x64.");
     // .NET cannot read xz, so SharpCompress streams the tar and only the wanted files reach the disk.

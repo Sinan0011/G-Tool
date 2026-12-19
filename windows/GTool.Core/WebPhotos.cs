@@ -35,7 +35,7 @@ public static class WebPhotos
     public static async Task<string> YoutubeThumbnail(string id,string directory,IProgress<OperationProgress>? progress,CancellationToken token)
     {
         if(!Regex.IsMatch(id,@"^[A-Za-z0-9_-]{11}$",RegexOptions.None,TimeSpan.FromSeconds(1)))throw new ArgumentException("Invalid YouTube video ID.");
-        string? fallback=null;foreach(var quality in new[]{"maxresdefault","sddefault","hq720","hqdefault"})
+        string? fallback=null;foreach(var quality in new[]{"maxresdefault","hq720","sddefault","hqdefault"})
         {
             token.ThrowIfCancellationRequested();string? file=null;try{file=await DownloadImageAsync("https://i.ytimg.com/vi/"+id+"/"+quality+".jpg",directory,progress,token,"YouTube "+id);using var image=PhotoCodec.Read(file);if(image.Width>=640){if(fallback is not null)File.Delete(fallback);return file;}if(image.Width<=120){File.Delete(file);continue;}if(fallback is not null)File.Delete(fallback);fallback=file;}
             catch(HttpRequestException){if(file is not null&&File.Exists(file))File.Delete(file);}
