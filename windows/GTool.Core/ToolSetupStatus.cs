@@ -20,10 +20,12 @@ public static class ToolInstallation
     {
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
     }
-    public static void Publish(string stage, string target, Func<string, bool> complete)
+    /// `current` says whether the installed folder is already what was asked for. Being complete is not enough for an
+    /// update: an older tool is complete too, and the new download would be thrown away.
+    public static void Publish(string stage, string target, Func<string, bool> complete, Func<string, bool>? current = null)
     {
         if (!complete(stage)) throw new InvalidDataException("The downloaded tools are incomplete. Please try setup again.");
-        if (complete(target)) return;
+        if ((current ?? complete)(target)) return;
         var backup = Path.Combine(Path.GetDirectoryName(target)!, ".previous-" + Guid.NewGuid().ToString("N"));
         var existing = Directory.Exists(target);
         if (existing) Directory.Move(target, backup);

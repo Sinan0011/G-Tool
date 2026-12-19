@@ -81,7 +81,7 @@ public sealed class Toolchain(string directory,string? searchPath=null)
             await File.WriteAllTextAsync(Path.Combine(stage,VersionFile),PackagesFingerprint,token);
             // Publish replaces the whole folder, so carry over downloaded tools whose package was skipped because PATH has them.
             if(Directory.Exists(DirectoryPath))foreach(var file in Directory.GetFiles(DirectoryPath)){var kept=Path.Combine(stage,Path.GetFileName(file));if(!File.Exists(kept)&&ToolInstallation.UsableFile(file))File.Copy(file,kept);}
-            ToolInstallation.Publish(stage,DirectoryPath,Complete);progress?.Report(new(1,"Media tools ready"));
+            ToolInstallation.Publish(stage,DirectoryPath,Complete,folder=>Complete(folder)&&!Outdated);progress?.Report(new(1,"Media tools ready"));
         }
         finally{if(Directory.Exists(stage))Directory.Delete(stage,true);}
     }
